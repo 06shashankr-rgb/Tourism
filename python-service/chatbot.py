@@ -15,7 +15,7 @@ def _ollama_chat(message: str, location: str, language: str,
                  history: list[dict[str, str]] | None) -> str:
     base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
     model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
-    context_text = json.dumps(context or {}, ensure_ascii=False)[:14000]
+    context_text = json.dumps(context or {}, ensure_ascii=False)[:7000]
     language_instruction = (
         "Reply in the same language as the user's latest message."
         if language.lower() in {"auto", "automatic", "same as user"} else
@@ -34,9 +34,9 @@ def _ollama_chat(message: str, location: str, language: str,
         + "\nTravelMate data context (JSON): " + context_text
     )
     messages: list[dict[str, str]] = [{"role": "system", "content": system}]
-    for item in (history or [])[-8:]:
+    for item in (history or [])[-4:]:
         role = item.get("role")
-        text = str(item.get("content", ""))[:2000]
+        text = str(item.get("content", ""))[:600]
         if role in {"user", "assistant"} and text:
             messages.append({"role": role, "content": text})
     messages.append({"role": "user", "content": message})
@@ -44,7 +44,8 @@ def _ollama_chat(message: str, location: str, language: str,
         "model": model,
         "messages": messages,
         "stream": False,
-        "options": {"temperature": 0.4, "num_ctx": 8192},
+        "keep_alive": "10m",
+        "options": {"temperature": 0.3, "num_ctx": 4096, "num_predict": 256},
     }).encode("utf-8")
     request = urllib.request.Request(
         base_url + "/api/chat", data=payload,
