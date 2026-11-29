@@ -221,7 +221,7 @@ return <main className="page-v2 ai-page">
 </main>
 }
 
-function PlannerFeedback({planner,bookings,fides,favorites,rides=[]}) {
+function PlannerFeedback({planner,bookings,favorites,rides=[]}) {
   const [siteRating,setSiteRating]=useState(5),[selectedItem,setSelectedItem]=useState(""),[itemRating,setItemRating]=useState(5),[comment,setComment]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
   const items=[
     ...planner.map(x=>({key:x.type+":"+x.id,type:x.type,name:x.name,id:x.id})),
