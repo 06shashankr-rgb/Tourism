@@ -185,7 +185,7 @@ const[q,setQ]=useState(""),[messages,setMessages]=useState([{role:"ai",text:t.ai
 async function ask(value=q){
   const prompt=String(value||"").trim();
   if(!prompt||busy)return;
-  const previous=messages.filter(m=>m.role==="user"||m.role==="ai").slice(-8).map(m=>({role:m.role==="ai"?"assistant":"user",content:m.text}));
+  const previous=messages.filter(m=>m.role==="user"||m.role==="ai").slice(-4).map(m=>({role:m.role==="ai"?"assistant":"user",content:String(m.text||"").slice(0,600)}));
   setMessages(x=>[...x,{role:"user",text:prompt}]);
   setQ("");setBusy(true);setProvider("");setWarning("");setResults([]);
   try{
