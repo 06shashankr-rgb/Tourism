@@ -68,11 +68,12 @@ app.delete("/api/personalization/favorites/:placeId",requireAuth,async(q,r)=>{
   r.json({ok:true});
 });
 app.post("/api/personalization/feedback",requireAuth,async(q,r)=>{
-  const placeId=String(q.body?.placeId||"").trim(),rating=Number(q.body?.rating),comment=String(q.body?.comment||"").trim().slice(0,1000);
-  if(!placeId||!Number.isInteger(rating)||rating<1||rating>5)return r.status(400).json({message:"Choose a place and a rating from 1 to 5."});
-  const place=await findOne("places",{id:placeId});
-  const favorite=await findOne("favorites",{userId:q.user.id,placeId});
-  const value={id:makeId("FDB"),userId:q.user.id,placeId,placeName:String(q.body?.placeName||place?.name||"Place").slice(0,120),rating,comment,createdAt:new Date().toISOString()};
+  const siteRating=Number(q.body?.siteRating),itemType=String(q.body?.itemType||"").trim().toLowerCase(),itemId=String(q.body?.itemId||"").trim(),itemName=String(q.body?.itemName||"").trim().slice(0,120),itemRating=q.body?.itemRating==null?null:Number(q.body.itemRating),comment=String(q.body?.comment||"").trim().slice(0,1000);
+  const allowedTypes=["place","event","hotel","travel","ride"];
+  if(!Number.isInteger(siteRating)||siteRating<1||siteRating>5)return r.status(400).json({message:"Choose a website rating from 1 to 5."});
+  if(itemType&&(!allowedTypes.includes(itemType)||!itemName||!Number.isInteger(itemRating)||itemRating<1||itemRating>5))return r.status(400).json({message:"Choose a valid item and rating from 1 to 5."});
+  const placeId=itemType==="place"?itemId:"";
+  const value={id:makeId("FDB"),userId:q.user.id,siteRating,itemType,itemId,itemName,itemRating,placeId,placeName:itemType==="place"?itemName:"",rating:itemType==="place"?itemRating:null,comment,createdAt:new Date().toISOString()};
   await insertOne("feedback",value);r.status(201).json(value);
 });
 app.get("/api/personalization/recommendations",requireAuth,async(q,r)=>{
