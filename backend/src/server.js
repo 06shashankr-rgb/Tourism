@@ -159,9 +159,10 @@ app.post("/api/driver/rides/:id/accept",requireAuth,async(q,r)=>{
   const filter={id:q.params.id,rideType:d.vehicleType,status:"request_received",driverAssigned:false};
   const ride=await findOne("rideRequests",filter);
   if(!ride)return r.status(409).json({message:"This ride was already accepted or is no longer available."});
-  const updated=await updateOne("rideRequests",filter,{status:"driver_accepted",driverAssigned:true,driverId:d.id,driverName:d.name,driverPhone:d.phone,driverVehicleNumber:d.vehicleNumber,acceptedAt:new Date().toISOString()});
-  if(!updated)return r.status(409).json({message:"This ride was just accepted by another driver. Refresh the list."});
-  r.json({ride:updated});
+  await updateOne("rideRequests",filter,{status:"driver_accepted",driverAssigned:true,driverId:d.id,driverName:d.name,driverPhone:d.phone,driverVehicleNumber:d.vehicleNumber,acceptedAt:new Date().toISOString()});
+  const accepted=await findOne("rideRequests",{id:q.params.id});
+  if(!accepted||accepted.driverId!==d.id)return r.status(409).json({message:"This ride was just accepted by another driver. Refresh the list."});
+  r.json({ride:accepted});
 });
 app.post("/api/admin/drivers/:id/approve",requireAuth,async(q,r)=>{
   const admin=await findOne("users",{id:q.user.id});
