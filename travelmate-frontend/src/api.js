@@ -1,5 +1,5 @@
 const API_BASE=import.meta.env.VITE_API_URL||(window.location.hostname==="localhost"||window.location.hostname==="127.0.0.1"?"http://localhost:5000/api":"/api");
-async function request(path,options={}){const token=localStorage.getItem("tmToken");const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),path==="/translate"?220000:path==="/assistant"?145000:20000);let r;try{r=await fetch(API_BASE+path,{...options,signal:controller.signal,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(options.headers||{})}})}catch(error){if(error.name==="AbortError")throw new Error(path==="/translate"?"Local Ollama translation timed out. Check the Python service and TranslateGemma model.":"The server did not respond in time.");throw error}finally{clearTimeout(timeout)}const body=await r.json().catch(()=>({}));if(!r.ok)throw new Error(body.message||body.error||body.detail||"Request failed.");return body}
+async function request(path,options={}){const token=path.startsWith("/driver")?localStorage.getItem("tmDriverToken"):localStorage.getItem("tmToken");const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),path==="/translate"?220000:path==="/assistant"?145000:20000);let r;try{r=await fetch(API_BASE+path,{...options,signal:controller.signal,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(options.headers||{})}})}catch(error){if(error.name==="AbortError")throw new Error(path==="/translate"?"Local Ollama translation timed out. Check the Python service and TranslateGemma model.":"The server did not respond in time.");throw error}finally{clearTimeout(timeout)}const body=await r.json().catch(()=>({}));if(!r.ok)throw new Error(body.message||body.error||body.detail||"Request failed.");return body}
 export const api={
  signup:p=>request("/auth/signup",{method:"POST",body:JSON.stringify(p)}),
  login:p=>request("/auth/login",{method:"POST",body:JSON.stringify(p)}),
@@ -28,4 +28,9 @@ export const api={
  recommendations:()=>request("/personalization/recommendations"),
  recommendationHistory:()=>request("/personalization/history"),
  translateBatch:(texts,targetLanguage)=>request("/translate",{method:"POST",body:JSON.stringify({texts,target:targetLanguage})}),
+ driverSignup:p=>request("/driver-auth/signup",{method:"POST",body:JSON.stringify(p)}),
+ driverLogin:p=>request("/driver-auth/login",{method:"POST",body:JSON.stringify(p)}),
+ driverMe:()=>request("/driver/me"),
+ driverRides:()=>request("/driver/rides"),
+ acceptDriverRide:id=>request("/driver/rides/"+encodeURIComponent(id)+"/accept",{method:"POST"}),
 };

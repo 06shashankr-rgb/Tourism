@@ -110,6 +110,75 @@ app.post("/api/bookings",requireAuth,async(q,r)=>{const b=q.body;if(!b.eventId||
 app.delete("/api/bookings/:id/remove",requireAuth,async(q,r)=>{try{const result=await deleteOne("bookings",{id:q.params.id,userId:q.user.id,status:"cancelled"});if(!result.deletedCount)return r.status(404).json({message:"Cancelled booking not found."});r.json({ok:true})}catch(e){console.error(e);r.status(500).json({message:"Could not remove cancelled booking."})}});
 app.delete("/api/bookings/:id",requireAuth,async(q,r)=>{try{const filter={id:q.params.id,userId:q.user.id};const existing=await findOne("bookings",filter);if(!existing)return r.status(404).json({message:"Booking not found."});if(existing.status!=="cancelled")await updateOne("bookings",filter,{status:"cancelled",cancelledAt:new Date().toISOString()});await deleteOne("bookings",filter);r.json({ok:true,removed:true})}catch(e){console.error(e);r.status(500).json({message:"Could not cancel and remove booking."})}});
 
+
+// Driver registration and dispatch. New drivers require admin approval before login.
+app.post("/api/driver-auth/signup", async (q, r) => {
+  try {
+    const name=String(q.body?.name||"").trim();
+    const email=String(q.body?.email||"").trim().toLowerCase();
+    const phone=String(q.body?.phone||"").trim();
+    const password=String(q.body?.password||"");
+    const vehicleType=String(q.body?.vehicleType||"");
+    const vehicleNumber=String(q.body?.vehicleNumber||"").trim().toUpperCase();
+    const licenceNumber=String(q.body?.licenceNumber||"").trim().toUpperCase();
+    if(!name||!/^\S+@\S+\.\S+$/.test(email)||password.length<8||!/^\+?[0-9\s-]{10,15}$/.test(phone)||!["auto","taxi","bike"].includes(vehicleType)||!vehicleNumber||!licenceNumber)
+      return r.status(400).json({message:"Enter valid name, email, phone, password (8+ characters), vehicle type, vehicle number and licence number."});
+    if(await findOne("drivers",{email}))return r.status(409).json({message:"A driver account with this email already exists."});
+    const driver={id:makeId("DRV"),name,email,phone,passwordHash:await bcrypt.hash(password,12),vehicleType,vehicleNumber,licenceNumber,status:"pending",createdAt:new Date().toISOString()};
+    await insertOne("drivers",driver);
+    return r.status(201).json({pending:true,message:"Driver registration submitted. Your account will be available after administrator approval."});
+  } catch(e){console.error("Driver signup:",e);return r.status(500).json({message:"Could not submit driver registration."});}
+});
+app.post("/api/driver-auth/login",async(q,r)=>{
+  try{
+    const email=String(q.body?.email||"").trim().toLowerCase(),password=String(q.body?.password||"");
+    const driver=await findOne("drivers",{email});
+    if(!driver||!(await bcrypt.compare(password,driver.passwordHash)))return r.status(401).json({message:"Invalid driver email or password."});
+    if(driver.status!=="approved")return r.status(403).json({message:driver.status==="rejected"?"Your driver registration was not approved. Contact TravelMate support.":"Your driver account is awaiting administrator approval."});
+    const accessToken=jwt.sign({id:driver.id,name:driver.name,email:driver.email,role:"driver"},JWT_SECRET,{expiresIn:"7d"});
+    return r.json({token:accessToken,driver:{id:driver.id,name:driver.name,email:driver.email,phone:driver.phone,vehicleType:driver.vehicleType,vehicleNumber:driver.vehicleNumber}});
+  }catch(e){console.error("Driver login:",e);return r.status(500).json({message:"Could not sign in as driver."});}
+});
+app.get("/api/driver/me",requireAuth,async(q,r)=>{
+  if(q.user.role!=="driver")return r.status(403).json({message:"Driver access required."});
+  const d=await findOne("drivers",{id:q.user.id,status:"approved"});
+  if(!d)return r.status(404).json({message:"Approved driver account not found."});
+  r.json({driver:{id:d.id,name:d.name,email:d.email,phone:d.phone,vehicleType:d.vehicleType,vehicleNumber:d.vehicleNumber}});
+});
+app.get("/api/driver/rides",requireAuth,async(q,r)=>{
+  if(q.user.role!=="driver")return r.status(403).json({message:"Driver access required."});
+  const d=await findOne("drivers",{id:q.user.id,status:"approved"});
+  if(!d)return r.status(403).json({message:"Driver account is not approved."});
+  const all=await findMany("rideRequests",{rideType:d.vehicleType,status:"request_received",driverAssigned:false});
+  r.json(all.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))));
+});
+app.post("/api/driver/rides/:id/accept",requireAuth,async(q,r)=>{
+  if(q.user.role!=="driver")return r.status(403).json({message:"Driver access required."});
+  const d=await findOne("drivers",{id:q.user.id,status:"approved"});
+  if(!d)return r.status(403).json({message:"Driver account is not approved."});
+  const filter={id:q.params.id,rideType:d.vehicleType,status:"request_received",driverAssigned:false};
+  const ride=await findOne("rideRequests",filter);
+  if(!ride)return r.status(409).json({message:"This ride was already accepted or is no longer available."});
+  await updateOne("rideRequests",filter,{status:"driver_accepted",driverAssigned:true,driverId:d.id,driverName:d.name,driverPhone:d.phone,driverVehicleNumber:d.vehicleNumber,acceptedAt:new Date().toISOString()});
+  const accepted=await findOne("rideRequests",{id:q.params.id});
+  if(!accepted||accepted.driverId!==d.id)return r.status(409).json({message:"This ride was just accepted by another driver. Refresh the list."});
+  r.json({ride:accepted});
+});
+app.post("/api/admin/drivers/:id/approve",requireAuth,async(q,r)=>{
+  const admin=await findOne("users",{id:q.user.id});
+  if(!admin||admin.role!=="admin")return r.status(403).json({message:"Administrator access required."});
+  const driver=await findOne("drivers",{id:q.params.id});
+  if(!driver)return r.status(404).json({message:"Driver registration not found."});
+  const updated=await updateOne("drivers",{id:q.params.id},{status:"approved",approvedAt:new Date().toISOString(),approvedBy:admin.id});
+  r.json({ok:true,driver:{id:updated.id,name:updated.name,status:updated.status}});
+});
+app.get("/api/admin/drivers/pending",requireAuth,async(q,r)=>{
+  const admin=await findOne("users",{id:q.user.id});
+  if(!admin||admin.role!=="admin")return r.status(403).json({message:"Administrator access required."});
+  const pending=await findMany("drivers",{status:"pending"});
+  r.json(pending.map(({passwordHash,...driver})=>driver));
+});
+
 // Hybrid AI assistant: combines the local Python/Ollama model with TravelMate data.
 app.post("/api/assistant", async (q, r) => {
   const question = String(q.body?.question || "").trim();
