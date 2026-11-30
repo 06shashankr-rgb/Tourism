@@ -35,7 +35,7 @@ export default function DriverPortal(){
      <label style={field}>Driving licence number<input style={control} required value={form.licenceNumber} onChange={e=>change("licenceNumber",e.target.value)}/></label>
      <p style={{fontSize:13,color:"#666",lineHeight:1.6}}>Your details are submitted for administrator review. You cannot sign in or accept rides until your driver account is approved.</p>
     </>}
-    <button style={{...primary,width:"100%",opacity:busy?.65:1}} disabled={busy}>{busy?"Please wait…":mode==="signup"?"Submit driver registration":"Sign in to Driver Portal"}</button>
+    <button style={{...primary,width:"100%",opacity:busy ? .65 : 1}} disabled={busy}>{busy?"Please wait…":mode==="signup"?"Submit driver registration":"Sign in to Driver Portal"}</button>
    </form>
   </section>:<section style={card}>
    <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><h2 style={{margin:"0 0 6px"}}>Welcome, {driver?.name}</h2><p style={{margin:0,color:"#666"}}>{String(driver?.vehicleType||"").toUpperCase()} · {driver?.vehicleNumber}</p></div><button style={secondary} onClick={logout}>Sign out</button></div>
