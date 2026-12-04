@@ -1,0 +1,22 @@
+const token = localStorage.getItem("tmToken");
+
+fetch("http://localhost:5000/api/admin/drivers/pending", {
+  headers: { Authorization: `Bearer ${token}` }
+})
+.then(r => r.json())
+.then(async drivers => {
+  console.table(drivers);
+
+  const driver = drivers[0];
+  if (!driver) return console.log("No pending drivers.");
+
+  const response = await fetch(
+    `http://localhost:5000/api/admin/drivers/${encodeURIComponent(driver.id)}/approve`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` }
+    }
+  );
+
+  console.log("Approval result:", await response.json());
+});
